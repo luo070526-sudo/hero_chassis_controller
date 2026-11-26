@@ -1,0 +1,10 @@
+<launch>
+  <!-- Start the verified rm_hw hardware launch separately, before this file. -->
+  <rosparam file="$(find hero_chassis_controller)/config/real_single_joint.yaml"
+            command="load"/>
+  <node name="real_single_joint_controller_spawner"
+        pkg="controller_manager"
+        type="spawner"
+        output="screen"
+        args="controller/hero_chassis_controller controller/joint_state_controller"/>
+</launch>
