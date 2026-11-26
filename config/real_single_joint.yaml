@@ -1,0 +1,24 @@
+# Bench-only overlay for the existing single_joint rm_hw setup.
+# All physical output is locked until the real joint, conversion and limits
+# have been verified. Do not reuse the simulation's effort values here.
+controller:
+  hero_chassis_controller:
+    type: hero_chassis_controller/HeroChassisController
+    single_joint_test: true
+    single_joint_name: single_joint
+    allow_nonzero_effort: false
+    command_timeout: 0.2
+    maximum_wheel_speed: 1.0  # rad/s at the joint; replace with verified limit
+    maximum_wheel_effort: 0.0 # joint N.m; output cannot be enabled while zero
+    single_joint_acceleration_limit: 0.0 # joint rad/s^2; must be verified
+    pids:
+      front_left:
+        p: 0.0
+        i: 0.0
+        d: 0.0
+        i_clamp: 0.0
+        antiwindup: false
+        publish_state: true
+  joint_state_controller:
+    type: joint_state_controller/JointStateController
+    publish_rate: 50
