@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(catkin REQUIRED COMPONENTS
+  control_msgs
   control_toolbox
   controller_interface
   geometry_msgs
@@ -14,6 +15,7 @@ find_package(catkin REQUIRED COMPONENTS
   pluginlib
   realtime_tools
   roscpp
+  std_msgs
   roslint
   tf2
   tf2_geometry_msgs
@@ -25,6 +27,7 @@ catkin_package(
   INCLUDE_DIRS include
   LIBRARIES ${PROJECT_NAME}
   CATKIN_DEPENDS
+    control_msgs
     control_toolbox
     controller_interface
     geometry_msgs
@@ -33,6 +36,7 @@ catkin_package(
     pluginlib
     realtime_tools
     roscpp
+    std_msgs
     tf2
     tf2_geometry_msgs
     tf2_msgs
