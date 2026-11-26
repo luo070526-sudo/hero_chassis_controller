@@ -32,6 +32,15 @@ bool HeroChassisController::init(
   VelocityCommand initial_command;
   command_buffer_.writeFromNonRT(initial_command);
 
+  if (single_joint_test_) {
+    command_subscriber_ = root_node_handle.subscribe(
+        "/single_joint_velocity_target", 1,
+        &HeroChassisController::singleJointCommandCallback, this);
+    ROS_INFO_STREAM("Single-joint hardware test: " << single_joint_name_
+                    << ", nonzero effort "
+                    << (allow_nonzero_effort_ ? "ENABLED" : "LOCKED"));
+    return true;  // A single joint cannot provide four-wheel odometry.
+  }
   command_subscriber_ = root_node_handle.subscribe(
       "/cmd_vel", 1, &HeroChassisController::commandCallback, this);
 
@@ -52,6 +61,12 @@ bool HeroChassisController::init(
 
 bool HeroChassisController::loadParameters(
     ros::NodeHandle& controller_node_handle) {
+  controller_node_handle.param("single_joint_test", single_joint_test_, false);
+  controller_node_handle.param("allow_nonzero_effort", allow_nonzero_effort_, false);
+  controller_node_handle.param("single_joint_name", single_joint_name_,
+                               std::string(""));
+  controller_node_handle.param("single_joint_acceleration_limit",
+                               single_joint_acceleration_limit_, 0.0);
   controller_node_handle.param("wheel_radius", wheel_radius_, 0.07625);
   controller_node_handle.param("wheel_base", wheel_base_, 0.4);
   controller_node_handle.param("wheel_track", wheel_track_, 0.4);
@@ -73,10 +88,11 @@ bool HeroChassisController::loadParameters(
   controller_node_handle.param("angular_acceleration_limit",
                                angular_acceleration_limit_, 2.0);
 
-  const std::array<double, 9> numeric_parameters = {
+  const std::array<double, 10> numeric_parameters = {
       wheel_radius_, wheel_base_, wheel_track_, command_timeout_, publish_rate,
       maximum_wheel_speed_, maximum_wheel_effort_,
-      linear_acceleration_limit_, angular_acceleration_limit_};
+      linear_acceleration_limit_, angular_acceleration_limit_,
+      single_joint_acceleration_limit_};
   for (const double value : numeric_parameters) {
     if (!std::isfinite(value)) {
       ROS_ERROR("Controller parameters must be finite");
@@ -87,9 +103,16 @@ bool HeroChassisController::loadParameters(
   if (command_frame_.empty() || odom_frame_.empty() || base_frame_.empty() ||
       wheel_radius_ <= 0.0 || wheel_base_ <= 0.0 || wheel_track_ <= 0.0 ||
       command_timeout_ < 0.0 || publish_rate <= 0.0 ||
-      maximum_wheel_speed_ <= 0.0 || maximum_wheel_effort_ <= 0.0 ||
+      maximum_wheel_speed_ <= 0.0 ||
+      (maximum_wheel_effort_ <= 0.0 &&
+       !(single_joint_test_ && !allow_nonzero_effort_ &&
+         maximum_wheel_effort_ == 0.0)) ||
       linear_acceleration_limit_ < 0.0 ||
-      angular_acceleration_limit_ < 0.0) {
+      angular_acceleration_limit_ < 0.0 ||
+      single_joint_acceleration_limit_ < 0.0 ||
+      (single_joint_test_ &&
+       (single_joint_name_.empty() || command_timeout_ <= 0.0 ||
+        (allow_nonzero_effort_ && single_joint_acceleration_limit_ <= 0.0)))) {
     ROS_ERROR("Controller parameters contain an invalid frame, limit, or geometry");
     return false;
   }
@@ -101,6 +124,15 @@ bool HeroChassisController::loadParameters(
 bool HeroChassisController::loadJointHandles(
     hardware_interface::EffortJointInterface* effort_interface,
     ros::NodeHandle& controller_node_handle) {
+  if (single_joint_test_) {
+    try {
+      wheel_joints_[kFrontLeft] = effort_interface->getHandle(single_joint_name_);
+    } catch (const hardware_interface::HardwareInterfaceException& error) {
+      ROS_ERROR_STREAM("Unable to get single joint handle: " << error.what());
+      return false;
+    }
+    return true;
+  }
   const std::array<std::string, kWheelCount> parameter_names = {
       "joints/front_left", "joints/front_right", "joints/rear_left",
       "joints/rear_right"};
@@ -127,6 +159,9 @@ bool HeroChassisController::initializePidControllers(
   const std::array<std::string, kWheelCount> pid_names = {
       "front_left", "front_right", "rear_left", "rear_right"};
   for (std::size_t index = 0; index < pid_names.size(); ++index) {
+    if (single_joint_test_ && index != kFrontLeft) {
+      continue;
+    }
     ros::NodeHandle pid_node(controller_node_handle,
                              "pids/" + pid_names[index]);
     if (!wheel_pid_[index].init(pid_node)) {
@@ -138,6 +173,7 @@ bool HeroChassisController::initializePidControllers(
 }
 
 void HeroChassisController::starting(const ros::Time& time) {
+  last_start_time_ = time;
   limited_command_ = ChassisVelocity{};
   odom_x_ = 0.0;
   odom_y_ = 0.0;
@@ -150,6 +186,10 @@ void HeroChassisController::starting(const ros::Time& time) {
 
 void HeroChassisController::update(const ros::Time& time,
                                    const ros::Duration& period) {
+  if (single_joint_test_) {
+    updateSingleJoint(time, period);
+    return;
+  }
   const double period_seconds = period.toSec();
   if (!std::isfinite(period_seconds) || period_seconds <= 0.0) {
     for (auto& joint : wheel_joints_) {
@@ -203,10 +243,58 @@ void HeroChassisController::update(const ros::Time& time,
 }
 
 void HeroChassisController::stopping(const ros::Time&) {
-  for (std::size_t index = 0; index < wheel_joints_.size(); ++index) {
+  const std::size_t active_joints = single_joint_test_ ? 1 : wheel_joints_.size();
+  for (std::size_t index = 0; index < active_joints; ++index) {
     wheel_joints_[index].setCommand(0.0);
     wheel_pid_[index].reset();
   }
+}
+
+void HeroChassisController::singleJointCommandCallback(
+    const std_msgs::Float64ConstPtr& message) {
+  if (!std::isfinite(message->data)) {
+    ROS_WARN_THROTTLE(1.0, "Ignoring non-finite single joint target");
+    return;
+  }
+  VelocityCommand command;
+  command.velocity.forward = message->data;  // Joint rad/s, not motor rpm.
+  command.received_at = ros::Time::now();
+  command.valid = true;
+  command_buffer_.writeFromNonRT(command);
+}
+
+void HeroChassisController::updateSingleJoint(
+    const ros::Time& time, const ros::Duration& period) {
+  auto& joint = wheel_joints_[kFrontLeft];
+  const VelocityCommand command = *command_buffer_.readFromRT();
+  const double seconds = period.toSec();
+  const double measured = joint.getVelocity();
+  if (!allow_nonzero_effort_ || !std::isfinite(seconds) || seconds <= 0.0 ||
+      !std::isfinite(measured) || !command.valid ||
+      command.received_at < last_start_time_ || time < command.received_at ||
+      (time - command.received_at).toSec() > command_timeout_) {
+    limited_command_.forward = 0.0;
+    wheel_pid_[kFrontLeft].reset();
+    joint.setCommand(0.0);
+    return;
+  }
+
+  const double target = std::max(-maximum_wheel_speed_,
+                                 std::min(maximum_wheel_speed_,
+                                          command.velocity.forward));
+  limited_command_.forward = moveToward(
+      limited_command_.forward, target,
+      single_joint_acceleration_limit_ * seconds);
+  const double effort =
+      wheel_pid_[kFrontLeft].computeCommand(
+          limited_command_.forward - measured, period);
+  if (!std::isfinite(effort)) {
+    wheel_pid_[kFrontLeft].reset();
+    joint.setCommand(0.0);
+    return;
+  }
+  joint.setCommand(std::max(-maximum_wheel_effort_,
+                            std::min(maximum_wheel_effort_, effort)));
 }
 
 void HeroChassisController::commandCallback(
