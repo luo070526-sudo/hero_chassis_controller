@@ -55,6 +55,8 @@ mode uses the same velocity-error/PID/effort-clamp path for one real joint.
 The original four-wheel configuration stays the default. Single-joint mode
 does not publish chassis odometry and subscribes to
 `/single_joint_velocity_target` (`std_msgs/Float64`, joint rad/s).
+In this mode `pids/front_left` is the reused first PID slot for the single
+joint; it does not refer to a front-left wheel on the bench.
 
 1. Keep the physical power disconnect within reach. Confirm that only the
    intended motor is connected, the host `can0` is up at the motor's verified
