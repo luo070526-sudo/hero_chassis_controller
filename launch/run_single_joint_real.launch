@@ -1,0 +1,42 @@
+<launch>
+  <!-- Default invocation is inert: no rm_hw node, controller, or CAN access. -->
+  <arg name="start_hardware" default="false"/>
+  <arg name="configuration_confirmed" default="false"/>
+  <arg name="spawn_single_joint_controller" default="false"/>
+
+  <!-- Required real-mechanism values; zero defaults intentionally lock out use. -->
+  <arg name="mechanical_reduction" default="0.0"/>
+  <arg name="joint_lower_limit" default="0.0"/>
+  <arg name="joint_upper_limit" default="0.0"/>
+  <arg name="joint_effort_limit" default="0.0"/>
+  <arg name="joint_velocity_limit" default="0.0"/>
+
+  <group if="$(arg start_hardware)">
+    <group if="$(arg configuration_confirmed)">
+      <param name="robot_description"
+             command="$(find xacro)/xacro
+                      $(find hero_chassis_controller)/urdf/single_joint.urdf.xacro
+                      mechanical_reduction:=$(arg mechanical_reduction)
+                      joint_lower_limit:=$(arg joint_lower_limit)
+                      joint_upper_limit:=$(arg joint_upper_limit)
+                      joint_effort_limit:=$(arg joint_effort_limit)
+                      joint_velocity_limit:=$(arg joint_velocity_limit)"/>
+
+      <rosparam file="$(find rm_hw)/config/actuator_coefficient.yaml"
+                command="load" ns="rm_hw"/>
+      <rosparam file="$(find hero_chassis_controller)/config/single_joint_rm_hw.yaml"
+                command="load"/>
+      <rosparam file="$(find hero_chassis_controller)/config/single_joint_controller.yaml"
+                command="load"/>
+
+      <node name="rm_hw" pkg="rm_hw" type="rm_hw" output="screen"
+            respawn="false" clear_params="false"/>
+
+      <group if="$(arg spawn_single_joint_controller)">
+        <node name="single_joint_controller_spawner"
+              pkg="controller_manager" type="spawner" output="screen"
+              args="controller/single_joint_state_controller controller/single_joint_controller"/>
+      </group>
+    </group>
+  </group>
+</launch>

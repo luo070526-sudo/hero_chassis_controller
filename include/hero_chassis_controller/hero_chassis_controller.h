@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 
+#include <control_msgs/JointControllerState.h>
 #include <control_toolbox/pid.h>
 #include <controller_interface/controller.h>
 #include <geometry_msgs/Twist.h>
@@ -68,6 +69,12 @@ class HeroChassisController
 
   std::array<hardware_interface::JointHandle, kWheelCount> wheel_joints_;
   std::array<control_toolbox::Pid, kWheelCount> wheel_pid_;
+  // Four wheel tracking-state publishers.
+  std::array<
+      std::unique_ptr<realtime_tools::RealtimePublisher<
+          control_msgs::JointControllerState>>,
+      kWheelCount>
+      wheel_state_publishers_;
   std::unique_ptr<MecanumKinematics> kinematics_;
 
   ros::Subscriber command_subscriber_;

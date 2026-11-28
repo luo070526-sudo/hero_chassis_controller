@@ -1,0 +1,36 @@
+controller:
+  single_joint_controller:
+    type: hero_chassis_controller/SingleJointController
+    joint: single_joint
+
+    # Required safety values. Zero is deliberately invalid so the controller
+    # refuses to load until the real mechanism limits have been confirmed.
+    command_timeout: 0.0
+    maximum_velocity: 0.0
+    maximum_effort: 0.0
+    maximum_acceleration: 0.0
+    publish_rate: 50.0
+
+    # Keep false through feedback and zero-output validation. Change only after
+    # CAN identity, direction, reduction, limits, emergency stop, and supervision
+    # have all been verified on the real mechanism.
+    allow_nonzero_effort: false
+
+    position_limits:
+      enabled: true
+      lower: 0.0
+      upper: 0.0
+      margin: 0.0
+
+    # Initial gains are intentionally zero. They are not a substitute for the
+    # independent effort, velocity, position, timeout, and emergency-stop limits.
+    pid:
+      p: 0.0
+      i: 0.0
+      d: 0.0
+      i_clamp: 0.0
+      antiwindup: false
+
+  single_joint_state_controller:
+    type: joint_state_controller/JointStateController
+    publish_rate: 50.0

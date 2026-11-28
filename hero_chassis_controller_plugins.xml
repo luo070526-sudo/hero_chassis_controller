@@ -6,4 +6,11 @@
       Four-wheel mecanum chassis controller using an EffortJointInterface.
     </description>
   </class>
+  <class name="hero_chassis_controller/SingleJointController"
+         type="hero_chassis_controller::SingleJointController"
+         base_class_type="controller_interface::ControllerBase">
+    <description>
+      Safety-interlocked velocity controller for one effort-controlled joint.
+    </description>
+  </class>
 </library>
