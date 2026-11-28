@@ -3,29 +3,41 @@ controller:
     type: hero_chassis_controller/SingleJointController
     joint: single_joint
 
-    # Required safety values. Zero is deliberately invalid so the controller
-    # refuses to load until the real mechanism limits have been confirmed.
-    command_timeout: 0.0
-    maximum_velocity: 0.0
-    maximum_effort: 0.0
-    maximum_acceleration: 0.0
+    # velocity：速度内环
+    # position：位置外环 + 速度内环
+    control_mode: velocity
+
+    command_timeout: 0.5
+    maximum_velocity: 1.0
+    maximum_effort: 0.30
+    maximum_acceleration: 0.5
     publish_rate: 50.0
 
-    # Keep false through feedback and zero-output validation. Change only after
-    # CAN identity, direction, reduction, limits, emergency stop, and supervision
-    # have all been verified on the real mechanism.
+    # 位置双环使用
+    maximum_position_velocity: 0.30
+    position_tolerance: 0.02
+
+    # 目前保持锁定，不允许电机输出
     allow_nonzero_effort: false
 
+    # 现场确认真实限位前保持以下锁定值
     position_limits:
       enabled: true
       lower: 0.0
       upper: 0.0
       margin: 0.0
 
-    # Initial gains are intentionally zero. They are not a substitute for the
-    # independent effort, velocity, position, timeout, and emergency-stop limits.
+    # 速度内环
     pid:
-      p: 0.0
+      p: 0.40
+      i: 0.0
+      d: 0.0
+      i_clamp: 0.0
+      antiwindup: false
+
+    # 位置外环
+    position_pid:
+      p: 1.50
       i: 0.0
       d: 0.0
       i_clamp: 0.0
@@ -34,3 +46,7 @@ controller:
   single_joint_state_controller:
     type: joint_state_controller/JointStateController
     publish_rate: 50.0
+#可以用于代码编译；
+#allow_nonzero_effort:false，不允许电机输出；
+#位置上下限仍为零，控制器会拒绝实物启动；
+#这样可以防止你在还没确认限位时误启动。

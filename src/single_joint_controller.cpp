@@ -72,10 +72,30 @@ bool SingleJointController::init(
     return false;
   }
 
-  VelocityCommand initial_command;
-  command_buffer_.writeFromNonRT(initial_command);
+  if (position_mode_) {
+  ros::NodeHandle position_pid_node(controller_node_handle, "position_pid");
+  if (!position_pid_.init(position_pid_node)) {
+    ROS_ERROR("Failed to initialize the single-joint position PID");
+    return false;
+  }
+  }
+
+VelocityCommand initial_velocity_command;
+command_buffer_.writeFromNonRT(initial_velocity_command);
+
+PositionCommand initial_position_command;
+position_command_buffer_.writeFromNonRT(initial_position_command);
+
+if (position_mode_) {
+  position_command_subscriber_ = controller_node_handle.subscribe(
+      "position_command", 1,
+      &SingleJointController::positionCommandCallback, this);
+  ROS_INFO("Single joint controller started in position double-loop mode");
+  } else {
   command_subscriber_ = controller_node_handle.subscribe(
       "command", 1, &SingleJointController::commandCallback, this);
+  ROS_INFO("Single joint controller started in velocity-loop mode");
+  }
   state_publisher_.reset(new realtime_tools::RealtimePublisher<
                          control_msgs::JointControllerState>(
       controller_node_handle, "state", 4));
@@ -93,6 +113,19 @@ bool SingleJointController::loadParameters(
   if (!controller_node_handle.getParam("joint", joint_name_) ||
       joint_name_.empty()) {
     ROS_ERROR("A non-empty 'joint' parameter is required");
+    return false;
+  }
+
+  std::string control_mode;
+  controller_node_handle.param(
+      "control_mode", control_mode, std::string("velocity"));
+
+  if (control_mode == "velocity") {
+    position_mode_ = false;
+  } else if (control_mode == "position") {
+    position_mode_ = true;
+  } else {
+    ROS_ERROR("control_mode must be 'velocity' or 'position'");
     return false;
   }
 
@@ -141,6 +174,34 @@ bool SingleJointController::loadParameters(
     ROS_WARN("Joint position protection is explicitly disabled; use only for "
              "a confirmed continuous, mechanically safe test setup");
   }
+  if (position_mode_) {
+  if (!position_limits_enabled_) {
+    ROS_ERROR("Position mode requires position_limits/enabled=true");
+    return false;
+  }
+
+  if (!getRequiredPositiveParameter(controller_node_handle,
+                                    "maximum_position_velocity",
+                                    &maximum_position_velocity_) ||
+      !getRequiredPositiveParameter(controller_node_handle,
+                                    "position_tolerance",
+                                    &position_tolerance_)) {
+    return false;
+  }
+
+  if (maximum_position_velocity_ > maximum_velocity_) {
+    ROS_ERROR("maximum_position_velocity must not exceed maximum_velocity");
+    return false;
+  }
+
+  const double position_range =
+      position_upper_limit_ - position_lower_limit_;
+
+  if (position_tolerance_ >= 0.5 * position_range) {
+    ROS_ERROR("position_tolerance is too large for the configured joint range");
+    return false;
+  }
+}
   return true;
 }
 
@@ -150,75 +211,195 @@ void SingleJointController::starting(const ros::Time& time) {
   limited_target_velocity_ = 0.0;
   last_publish_time_ = time;
   pid_.reset();
+  PositionCommand initial_position_command;
+initial_position_command.position = joint_.getPosition();
+position_command_buffer_.writeFromNonRT(initial_position_command);
+
+if (position_mode_) {
+  position_pid_.reset();
+}
   joint_.setCommand(0.0);
 }
 
-void SingleJointController::update(const ros::Time& time,
-                                   const ros::Duration& period) {
+void SingleJointController::update(
+    const ros::Time& time, const ros::Duration& period) {
   const double period_seconds = period.toSec();
+
   if (!std::isfinite(period_seconds) || period_seconds <= 0.0) {
     joint_.setCommand(0.0);
     pid_.reset();
+    if (position_mode_) {
+      position_pid_.reset();
+    }
     return;
   }
 
   const double measured_position = joint_.getPosition();
   const double measured_velocity = joint_.getVelocity();
+
   if (!std::isfinite(measured_position) ||
       !std::isfinite(measured_velocity)) {
-    ROS_ERROR_THROTTLE(1.0, "Non-finite single-joint feedback; commanding zero effort");
+    ROS_ERROR_THROTTLE(
+        1.0, "Invalid joint feedback; commanding zero effort");
+
     limited_target_velocity_ = 0.0;
     joint_.setCommand(0.0);
     pid_.reset();
+
+    if (position_mode_) {
+      position_pid_.reset();
+    }
+
     publishState(time, period, 0.0, measured_velocity, 0.0);
     return;
   }
 
-  const VelocityCommand command = *command_buffer_.readFromRT();
-  const bool command_is_fresh =
-      command.valid && time >= command.received_at &&
-      (time - command.received_at).toSec() <= command_timeout_;
+  bool command_is_fresh = false;
+  double command_value = 0.0;
+
+  if (position_mode_) {
+    const PositionCommand command =
+        *position_command_buffer_.readFromRT();
+
+    command_is_fresh =
+        command.valid &&
+        time >= command.received_at &&
+        (time - command.received_at).toSec() <= command_timeout_;
+
+    command_value = command.position;
+  } else {
+    const VelocityCommand command =
+        *command_buffer_.readFromRT();
+
+    command_is_fresh =
+        command.valid &&
+        time >= command.received_at &&
+        (time - command.received_at).toSec() <= command_timeout_;
+
+    command_value = command.velocity;
+  }
+
   if (!allow_nonzero_effort_ || !command_is_fresh) {
     limited_target_velocity_ = 0.0;
     joint_.setCommand(0.0);
     pid_.reset();
+
+    if (position_mode_) {
+      position_pid_.reset();
+    }
+
     publishState(time, period, 0.0, measured_velocity, 0.0);
     return;
   }
 
-  const double requested_velocity =
-      std::max(-maximum_velocity_,
-               std::min(maximum_velocity_, command.velocity));
-  if (!positionCommandIsSafe(measured_position, requested_velocity)) {
-    ROS_ERROR_THROTTLE(1.0,
-                       "Single-joint position safety margin reached; "
-                       "commanding zero effort");
+  double requested_velocity = 0.0;
+
+  if (position_mode_) {
+    const double lower_target =
+        position_lower_limit_ + position_limit_margin_;
+    const double upper_target =
+        position_upper_limit_ - position_limit_margin_;
+
+    if (command_value < lower_target ||
+        command_value > upper_target) {
+      ROS_ERROR_THROTTLE(
+          1.0, "Position target outside safe range");
+
+      limited_target_velocity_ = 0.0;
+      joint_.setCommand(0.0);
+      pid_.reset();
+      position_pid_.reset();
+      publishState(time, period, 0.0, measured_velocity, 0.0);
+      return;
+    }
+
+    const double position_error =
+        command_value - measured_position;
+
+    if (std::abs(position_error) <= position_tolerance_) {
+      requested_velocity = 0.0;
+      position_pid_.reset();
+    } else {
+      requested_velocity =
+          position_pid_.computeCommand(position_error, period);
+
+      if (!std::isfinite(requested_velocity)) {
+        ROS_ERROR_THROTTLE(
+            1.0, "Invalid position PID output");
+
+        limited_target_velocity_ = 0.0;
+        joint_.setCommand(0.0);
+        pid_.reset();
+        position_pid_.reset();
+        publishState(time, period, 0.0,
+                     measured_velocity, 0.0);
+        return;
+      }
+
+      requested_velocity =
+          std::max(-maximum_position_velocity_,
+                   std::min(maximum_position_velocity_,
+                            requested_velocity));
+    }
+  } else {
+    requested_velocity =
+        std::max(-maximum_velocity_,
+                 std::min(maximum_velocity_, command_value));
+  }
+
+  if (!positionCommandIsSafe(measured_position,
+                             requested_velocity)) {
+    ROS_ERROR_THROTTLE(
+        1.0, "Position safety margin reached");
+
     limited_target_velocity_ = 0.0;
     joint_.setCommand(0.0);
     pid_.reset();
+
+    if (position_mode_) {
+      position_pid_.reset();
+    }
+
     publishState(time, period, 0.0, measured_velocity, 0.0);
     return;
   }
 
-  limited_target_velocity_ = moveToward(
-      limited_target_velocity_, requested_velocity,
-      maximum_acceleration_ * period_seconds);
+  limited_target_velocity_ =
+      moveToward(limited_target_velocity_,
+                 requested_velocity,
+                 maximum_acceleration_ * period_seconds);
+
   const double velocity_error =
       limited_target_velocity_ - measured_velocity;
-  const double raw_effort = pid_.computeCommand(velocity_error, period);
+
+  const double raw_effort =
+      pid_.computeCommand(velocity_error, period);
+
   if (!std::isfinite(raw_effort)) {
-    ROS_ERROR_THROTTLE(1.0, "Non-finite PID output; commanding zero effort");
+    ROS_ERROR_THROTTLE(
+        1.0, "Invalid velocity PID output");
+
     limited_target_velocity_ = 0.0;
     joint_.setCommand(0.0);
     pid_.reset();
+
+    if (position_mode_) {
+      position_pid_.reset();
+    }
+
     publishState(time, period, 0.0, measured_velocity, 0.0);
     return;
   }
 
   const double effort_command =
-      std::max(-maximum_effort_, std::min(maximum_effort_, raw_effort));
+      std::max(-maximum_effort_,
+               std::min(maximum_effort_, raw_effort));
+
   joint_.setCommand(effort_command);
-  publishState(time, period, limited_target_velocity_, measured_velocity,
+
+  publishState(time, period,
+               limited_target_velocity_,
+               measured_velocity,
                effort_command);
 }
 
@@ -228,6 +409,9 @@ void SingleJointController::stopping(const ros::Time&) {
   limited_target_velocity_ = 0.0;
   joint_.setCommand(0.0);
   pid_.reset();
+  if (position_mode_) {
+  position_pid_.reset();
+}
 }
 
 bool SingleJointController::positionCommandIsSafe(
@@ -260,6 +444,32 @@ void SingleJointController::commandCallback(
   command.received_at = ros::Time::now();
   command.valid = true;
   command_buffer_.writeFromNonRT(command);
+}
+
+void SingleJointController::positionCommandCallback(
+    const std_msgs::Float64ConstPtr& message) {
+  if (!std::isfinite(message->data)) {
+    ROS_WARN_THROTTLE(1.0, "Ignoring non-finite position command");
+    return;
+  }
+
+  const double lower_target =
+      position_lower_limit_ + position_limit_margin_;
+  const double upper_target =
+      position_upper_limit_ - position_limit_margin_;
+
+  if (message->data < lower_target || message->data > upper_target) {
+    ROS_WARN_THROTTLE(
+        1.0,
+        "Position target is outside the configured safe range");
+    return;
+  }
+
+  PositionCommand command;
+  command.position = message->data;
+  command.received_at = ros::Time::now();
+  command.valid = true;
+  position_command_buffer_.writeFromNonRT(command);
 }
 
 void SingleJointController::publishState(
