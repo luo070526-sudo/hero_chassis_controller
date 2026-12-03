@@ -1,0 +1,16 @@
+rm_hw:
+  # can0 is the interface already observed for this bench. This file is still
+  # intentionally non-runnable until the feedback CAN ID is confirmed.
+  bus:
+    - can0
+  # These timing values match the local rm_hw template. Priority 0 deliberately
+  # requests no real-time scheduling until the host policy has been reviewed.
+  loop_frequency: 1000
+  cycle_time_error_threshold: 0.001
+  thread_priority: 0
+
+  actuators:
+    single_joint_motor:
+      bus: can0
+      id: 0x204
+      type: rm_3508

@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro"
+       name="hero_single_joint_bench">
+  <!--
+    All numeric defaults below are deliberate lockout values, not estimates.
+    rm_hw rejects a zero transmission reduction, and the zero joint limits
+    prevent accidental use before the real mechanism values are confirmed.
+  -->
+  <xacro:arg name="mechanical_reduction" default="0.0"/>
+  <xacro:arg name="joint_lower_limit" default="0.0"/>
+  <xacro:arg name="joint_upper_limit" default="0.0"/>
+  <xacro:arg name="joint_effort_limit" default="0.0"/>
+  <xacro:arg name="joint_velocity_limit" default="0.0"/>
+
+  <link name="base_link"/>
+  <link name="single_joint_link"/>
+
+  <joint name="single_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="single_joint_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="$(arg joint_lower_limit)"
+           upper="$(arg joint_upper_limit)"
+           effort="$(arg joint_effort_limit)"
+           velocity="$(arg joint_velocity_limit)"/>
+  </joint>
+
+  <transmission name="single_joint_transmission">
+    <type>transmission_interface/SimpleTransmission</type>
+    <actuator name="single_joint_motor">
+      <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
+      <mechanicalReduction>$(arg mechanical_reduction)</mechanicalReduction>
+    </actuator>
+    <joint name="single_joint">
+      <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
+    </joint>
+  </transmission>
+</robot>

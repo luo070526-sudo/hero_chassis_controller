@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(catkin REQUIRED COMPONENTS
+  control_msgs
   control_toolbox
   controller_interface
   geometry_msgs
@@ -15,6 +16,7 @@ find_package(catkin REQUIRED COMPONENTS
   realtime_tools
   roscpp
   roslint
+  std_msgs
   tf2
   tf2_geometry_msgs
   tf2_msgs
@@ -25,6 +27,7 @@ catkin_package(
   INCLUDE_DIRS include
   LIBRARIES ${PROJECT_NAME}
   CATKIN_DEPENDS
+    control_msgs
     control_toolbox
     controller_interface
     geometry_msgs
@@ -33,6 +36,7 @@ catkin_package(
     pluginlib
     realtime_tools
     roscpp
+    std_msgs
     tf2
     tf2_geometry_msgs
     tf2_msgs
@@ -47,6 +51,7 @@ include_directories(
 add_library(${PROJECT_NAME}
   src/hero_chassis_controller.cpp
   src/mecanum_kinematics.cpp
+  src/single_joint_controller.cpp
 )
 add_dependencies(${PROJECT_NAME} ${catkin_EXPORTED_TARGETS})
 target_link_libraries(${PROJECT_NAME} ${catkin_LIBRARIES})
@@ -62,7 +67,7 @@ install(DIRECTORY include/${PROJECT_NAME}/
 install(FILES hero_chassis_controller_plugins.xml
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}
 )
-install(DIRECTORY config launch
+install(DIRECTORY config launch urdf
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}
 )
 
@@ -75,3 +80,15 @@ if(CATKIN_ENABLE_TESTING)
 endif()
 
 roslint_cpp()
+add_executable(advanced_motion_demo
+        src/advanced_motion_demo.cpp
+)
+
+target_link_libraries(advanced_motion_demo
+        ${catkin_LIBRARIES}
+)
+
+add_dependencies(advanced_motion_demo
+        ${${PROJECT_NAME}_EXPORTED_TARGETS}
+        ${catkin_EXPORTED_TARGETS}
+)

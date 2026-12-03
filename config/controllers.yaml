@@ -25,28 +25,28 @@ controller:
 
     pids:
       front_left:
-        p: 1.0
+        p: 0.0
         i: 0.0
         d: 0.0
         i_clamp: 0.0
         antiwindup: false
         publish_state: true
       front_right:
-        p: 1.0
+        p: 0.0
         i: 0.0
         d: 0.0
         i_clamp: 0.0
         antiwindup: false
         publish_state: true
       rear_left:
-        p: 1.0
+        p: 0.0
         i: 0.0
         d: 0.0
         i_clamp: 0.0
         antiwindup: false
         publish_state: true
       rear_right:
-        p: 1.0
+        p: 0.0
         i: 0.0
         d: 0.0
         i_clamp: 0.0
