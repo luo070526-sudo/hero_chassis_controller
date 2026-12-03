@@ -1,10 +1,8 @@
 rm_hw:
-  # can0 is the interface already observed for this bench. This file is still
-  # intentionally non-runnable until the feedback CAN ID is confirmed.
+  # 本次台架实际接口为 can0。每次开机重新确认网卡和电调反馈。
   bus:
     - can0
-  # These timing values match the local rm_hw template. Priority 0 deliberately
-  # requests no real-time scheduling until the host policy has been reviewed.
+  # 以下循环参数沿用现场 rm_hw 模板；不宣称实时调度性能。
   loop_frequency: 1000
   cycle_time_error_threshold: 0.001
   thread_priority: 0
@@ -12,5 +10,7 @@ rm_hw:
   actuators:
     single_joint_motor:
       bus: can0
-      id: 0x204
+      # 电调编号为 4，对应 CAN 反馈帧 ID 0x204；不要把 0x204 填成编号。
+      # 仍须在每次现场启动前核对铭牌、反馈和唯一发送者。
+      id: 4
       type: rm_3508
