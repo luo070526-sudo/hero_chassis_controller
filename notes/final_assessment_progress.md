@@ -1,6 +1,20 @@
-# 最后一次考核：开发与实物验证记录
+# 第三次考核：电机驱动开发与实物验证记录
+
+考核依据：[电机驱动考核说明](https://github.com/Bluefairy-ljy/simple_chassis_controller/blob/master/doc/requirement2.md)。要求使用同一个 `hero_chassis_controller` 驱动实际电机，提交代码并答辩。实物操作须有控制组队员在场。
 
 这份笔记按真实开发顺序记录。代码、原始数据和现场现象分别列出；“成功转动”只对应当时实际观察到的项目，不等于双环 PID 已调好。
+
+## 对照考核要求
+
+| 考核项 | 本仓库对应内容 | 当前可展示证据 |
+| --- | --- | --- |
+| 电机常识（5 分） | [CAN 与电机笔记](can_motor_keyboard.md) | 电流/力矩、减速比、编码器、齿隙与死区需结合具体电机说明 |
+| CAN 报文控制（15 分） | [原始实验](../experiments/2026-11-26/README.md)、[笔记](can_motor_keyboard.md) | CAN0、ID 4、0x200 指令与 0x204 反馈；正反转 CSV。转速已提取，电流与温度解码仍需对照说明书复核 |
+| interface 注册与使用（10 分） | [控制器代码](../src/single_joint_controller.cpp)、[URDF](../urdf/single_joint.urdf.xacro) | `EffortJointInterface`、transmission、getHandle 与 setCommand 的代码路径 |
+| rm_hw 设计（15 分） | [硬件配置](../config/single_joint_rm_hw.yaml)、[启动](../launch/run_single_joint_real.launch) | can0/ID 4 配置、控制器 running 截图；应在答辩中说明读反馈、写指令的循环 |
+| 工作空间与功能包（10 分） | [CMakeLists.txt](../CMakeLists.txt)、[package.xml](../package.xml)、README | 原四轮控制器与单关节实物实验复用同包，配置和启动路径分开 |
+| PID 控速（25 分） | [单关节控制器](../src/single_joint_controller.cpp)、[双环笔记](dual_loop_pid.md) | 控制器结构与运行状态有证据；目标/反馈曲线、PlotJuggler/RViz 调参结果尚未构成完整实物闭环验证 |
+| actuator 与 joint 映射（20 分） | [transmission URDF](../urdf/single_joint.urdf.xacro)、[硬件配置](../config/single_joint_rm_hw.yaml) | 可讲解减速比对位置、速度和力矩的换算；实际减速比和关节限值应按实物确认 |
 
 ## 项目入口
 
