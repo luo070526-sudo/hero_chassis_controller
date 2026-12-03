@@ -18,7 +18,7 @@
 | 文件 | 改动项 | 要核对的事 |
 | --- | --- | --- |
 | [单关节控制器参数](../config/single_joint_controller.yaml) | `control_mode`、`pid`、`position_pid`、超时与速度/effort 限制 | 仓库当前版本是实验配置，`allow_nonzero_effort: false`、`position_limits` 上下界同为 0，不能直接作实物运行参数 |
-| [硬件配置](../config/single_joint_rm_hw.yaml) | `bus`、`id`、`type` | 现场截图 `rosparam get /rm_hw/actuators/single_joint_motor` 为 `bus: can0, id: 4, type: rm_3508`；仓库文本写 `id: 0x204`，这是**反馈 CAN 帧 ID 与配置电调 ID 混写**，必须在实物再次确认并更正为电调 ID 4 才可启动 |
+| [硬件配置](../config/single_joint_rm_hw.yaml) | `bus`、`id`、`type` | 现场截图 `rosparam get /rm_hw/actuators/single_joint_motor` 为 `bus: can0, id: 4, type: rm_3508`；旧分支曾把 `id` 写成 `0x204`，这是**反馈 CAN 帧 ID 与配置电调 ID 混写**；主线已据现场截图更正为电调编号 4。实物启动前仍须复核 |
 | [实物启动文件](../launch/run_single_joint_real.launch) | 启动硬件、确认参数、传动比、关节限位 | 默认锁定；需现场核对实际减速比、零位、限位、电流/力矩范围，而不是套用四轮参数 |
 | [URDF 传动](../urdf/single_joint.urdf.xacro) | `mechanicalReduction`、关节上下界 | 单位、符号、轴向以及电机转子到关节的转换须用实物确认 |
 | [旧单关节说明](../docs/single_joint_mode.md) | 历史阶段的核对表 | 写有 `can1`，本次现场实际使用 `can0`；以现场实际接口和当前核对为准 |
