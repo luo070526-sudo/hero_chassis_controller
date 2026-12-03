@@ -4,7 +4,7 @@
 
 ## 代码文件与状态
 
-- [控制器源代码](../src/single_joint_controller.cpp) 实现速度模式与位置外环加速度内环模式。
+- [控制器源代码](../src/single_joint_controller.cpp) 实现速度模式与位置外环加速度约束再接速度内环模式。
 - [硬件 YAML](../config/single_joint_rm_hw.yaml) 现为 `can0`、`id: 4`、`rm_3508`。
 - [控制器 YAML](../config/single_joint_controller.yaml) 仍以 `allow_nonzero_effort: false` 和尚未确认的真实位置限位作为锁定；不能只因文件里有 P 参数就认定电机可安全运行。
 - [启动文件](../launch/run_single_joint_real.launch) 默认 `start_hardware=false`、`configuration_confirmed=false`。传动比与物理位置限位缺省为零锁定值；没有实测值时不要强行填入猜测值。
