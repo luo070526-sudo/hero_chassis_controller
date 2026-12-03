@@ -1,0 +1,11 @@
+elapsed_s,stage,command_raw,rotor_rpm,feedback_current_raw,temperature_c
+0.302,stop,0,0,0,0
+0.323,stop,0,0,0,0
+0.343,stop,0,0,0,0
+0.363,stop,0,0,0,0
+0.383,stop,0,0,0,0
+0.403,stop,0,0,0,0
+0.423,stop,0,0,0,0
+0.443,stop,0,0,0,0
+0.464,stop,0,0,0,0
+0.484,stop,0,0,0,0
